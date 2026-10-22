@@ -33,3 +33,11 @@ output/
 
 # Only reviewed synthetic protocol fixtures may be tracked.
 !tests/fixtures/*.studyshare
+node_modules/
+dist/
+android/.gradle/
+android/local.properties
+android/app/build/
+*.log
+artifacts/
+.test-results/
