@@ -1,0 +1,35 @@
+# IDE and build output
+.gradle/
+.idea/
+local.properties
+build/
+*/build/
+captures/
+*.apk
+*.aab
+
+# Android signing and local configuration
+*.jks
+*.keystore
+*.p12
+*.key
+secrets.properties
+.env
+.env.*
+!.env.example
+
+# Local test data
+test-data/
+*.studyshare
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.db
+*.sqlite
+*.sqlite3
+.runtime/
+output/
+
+# Only reviewed synthetic protocol fixtures may be tracked.
+!tests/fixtures/*.studyshare
