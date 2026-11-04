@@ -45,3 +45,16 @@ Approved direction: Redesign - Preserve of the Windows ClassCue yellow/green/whi
 The app icon is inherited product artwork. Its repository MIT notice is preserved;
 separate clearance of any depicted third-party character remains required before
 a public artwork redistribution beyond the user's approved self-use scope.
+
+## 视频库拖放扩展（2026-11-04）
+
+- Extension：视觉变化 2、动效 2、密度 7、资源依赖 3、品牌一致性 10。
+- 保留现有视频网格、路径、分组操作、菜单和 48px 触摸区域。
+  拖放只补充现有移动操作，不修改导航或资料协议。
+- 封面长按 450ms 提起，提前滑动保留页面滚动；鼠标拖动以位移触发。
+- 跟手预览复用视频缩略图和名称，圆角 8px；原位置淡化。
+  有效目标使用现有浅绿底和深绿边线，非目标不产生高亮。
+- 分组路径在长列表拖动时保持可见；靠近视口边缘自动滚动。
+  拖动状态、成功和失败有无障碍播报，减少动效时取消过渡。
+- 最高风险是拖动与滚动、点击播放冲突；保留菜单移动作为替代路径，
+  取消拖动不保存，成功后才更新列表。

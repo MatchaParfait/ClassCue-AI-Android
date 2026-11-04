@@ -4,6 +4,7 @@ import { libraryRepository } from "../native";
 import type { Folder, Library, Video } from "../types";
 import { errorMessage, folderLabel, formatSize, formatTime } from "../utils";
 import { Modal } from "./Modal";
+import { DraggableVideo, FolderDropTarget, LibraryDragArea, type FolderDestination } from "./LibraryDrag";
 
 type Edit = { kind: "create" } | { kind: "renameFolder"; folder: Folder } | { kind: "removeFolder"; folder: Folder }
   | { kind: "rename"; video: Video } | { kind: "remove"; video: Video } | { kind: "move"; video: Video } | null;
@@ -22,11 +23,12 @@ export function LibraryView({ folderId, onFolder, onParent, onOpen, onImport, re
   const [allFolders, setAllFolders] = useState<Folder[]>([]);
   const [destination, setDestination] = useState("");
   const [busy, setBusy] = useState(false);
+  const [moveMessage, setMoveMessage] = useState("");
   const lock = useRef(false);
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(""); setMenu(null);
+    setLoading(true); setError(""); setMenu(null); setMoveMessage("");
     void libraryRepository.list(folderId, sort).then(result => {
       if (!active) return;
       setLibrary(result);
@@ -77,33 +79,41 @@ export function LibraryView({ folderId, onFolder, onParent, onOpen, onImport, re
     finally { lock.current = false; setBusy(false); }
   };
   const titles = { create: "新建分组", renameFolder: "重命名分组", removeFolder: "移除分组", rename: "修改显示名称", remove: "移除视频", move: "移到分组" };
-  return <main className="library">
+  const move = async (video: Video, target: FolderDestination) => {
+    if (lock.current || video.folderId === target.folderId) return;
+    lock.current = true; setBusy(true); setMenu(null); setError(""); setMoveMessage("正在移动视频…");
+    try {
+      await libraryRepository.moveVideo(video.id, target.folderId);
+      setLibrary(current => ({ ...current, videos: current.videos.filter(item => item.id !== video.id) }));
+      setMoveMessage(`已移到“${target.name}”`);
+    } catch (failure) { setMoveMessage(""); setError(errorMessage(failure)); }
+    finally { lock.current = false; setBusy(false); }
+  };
+  const unavailable = busy || loading || edit !== null;
+  return <LibraryDragArea disabled={unavailable} scope={`${folderId}:${sort}:${refreshKey}`} onMove={move}><main className="library" aria-busy={busy}>
     <div className="library-heading"><div><h1>视频库</h1><span className="muted">{library.videos.length} 个视频 · {library.folders.length} 个分组</span></div>
-      <button onClick={() => openEdit({ kind: "create" })}><FolderPlus />新建分组</button></div>
+      <button disabled={busy} onClick={() => openEdit({ kind: "create" })}><FolderPlus />新建分组</button></div>
     <div className="library-toolbar">
-      <nav className="breadcrumbs" aria-label="分组路径"><button onClick={() => onFolder(null)} aria-current={folderId === null ? "page" : undefined}>全部视频</button>
-        {library.breadcrumbs.map(folder => <span key={folder.id}><ChevronRight size={16} /><button aria-current={folder.id === folderId ? "page" : undefined} onClick={() => onFolder(folder.id)}>{folder.name}</button></span>)}</nav>
-      <label className="sort-control"><ArrowUpDown size={20} /><select aria-label="排序" value={sort} onChange={event => setSort(event.target.value)}><option value="time">最近添加</option><option value="name">名称</option><option value="progress">复习进度</option></select></label>
+      <nav className="breadcrumbs" aria-label="分组路径"><FolderDropTarget breadcrumb folderId={null} name="全部视频" disabled={busy} current={folderId === null} onOpen={() => onFolder(null)}>全部视频</FolderDropTarget>
+        {library.breadcrumbs.map(folder => <span key={folder.id}><ChevronRight size={16} /><FolderDropTarget breadcrumb folderId={folder.id} name={folder.name} disabled={busy} current={folder.id === folderId} onOpen={() => onFolder(folder.id)}>{folder.name}</FolderDropTarget></span>)}</nav>
+      <label className="sort-control"><ArrowUpDown size={20} /><select aria-label="排序" disabled={busy} value={sort} onChange={event => setSort(event.target.value)}><option value="time">最近添加</option><option value="name">名称</option><option value="progress">复习进度</option></select></label>
     </div>
+    {moveMessage && <div className="library-move-status" role="status"><FolderInput size={20} /><span>{moveMessage}</span></div>}
     {!edit && error && <div className="error-line" role="alert"><span>{error}</span><button onClick={() => setReload(value => value + 1)}><RefreshCw />重试</button></div>}
     {loading ? <div className="empty-state" role="status">正在读取视频库…</div> : <>
-      {library.folders.length > 0 && <section className="folder-list" aria-label="分组">{library.folders.map(folder => <div className="folder-row" key={folder.id}>
-        <button className="folder-open" onClick={() => onFolder(folder.id)}><FolderIcon /><strong>{folder.name}</strong><ChevronRight /></button>
-        <button className="icon-button" aria-label={`重命名分组 ${folder.name}`} title="重命名分组" onClick={() => openEdit({ kind: "renameFolder", folder })}><Pencil size={20} /></button>
-        <button className="icon-button" aria-label={`移除分组 ${folder.name}`} title="移除分组" onClick={() => openEdit({ kind: "removeFolder", folder })}><Trash2 size={20} /></button>
-      </div>)}</section>}
-      <section className="video-grid" aria-label="视频">{library.videos.map(video => <article className="video-item" key={video.id}>
-        <button className="thumbnail-button" aria-label={`打开 ${video.name}`} onClick={() => onOpen(video.id)}>
-          {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" /> : <div className="thumbnail-empty"><FileVideo size={44} /></div>}
-          <span className="thumbnail-duration">{formatTime(video.durationMs)}</span><span className="thumbnail-play"><Play size={26} /></span>
-        </button>
-        <div className="video-item-body"><button className="video-title" onClick={() => onOpen(video.id)}>{video.name}</button>
+      {library.folders.length > 0 && <section className="folder-list" aria-label="分组">{library.folders.map(folder => <FolderDropTarget folderId={folder.id} name={folder.name} disabled={busy} key={folder.id}>
+        <button className="folder-open" disabled={busy} onClick={() => onFolder(folder.id)}><FolderIcon /><strong>{folder.name}</strong><ChevronRight /></button>
+        <button className="icon-button" disabled={busy} aria-label={`重命名分组 ${folder.name}`} title="重命名分组" onClick={() => openEdit({ kind: "renameFolder", folder })}><Pencil size={20} /></button>
+        <button className="icon-button" disabled={busy} aria-label={`移除分组 ${folder.name}`} title="移除分组" onClick={() => openEdit({ kind: "removeFolder", folder })}><Trash2 size={20} /></button>
+      </FolderDropTarget>)}</section>}
+      <section className="video-grid" aria-label="视频">{library.videos.map(video => <DraggableVideo video={video} disabled={unavailable} onOpen={() => onOpen(video.id)} key={video.id}>
+        <div className="video-item-body"><button className="video-title" disabled={busy} onClick={() => onOpen(video.id)}>{video.name}</button>
           <div className="video-information"><span>{video.subtitleCount} 条字幕</span><span>{video.markerCount} 个考点</span><span>{formatSize(video.size)}</span></div>
           {!video.available && <span className="file-unavailable">视频不可访问</span>}
           <div className="video-progress-track" aria-label={`复习进度 ${Math.round(video.positionMs / Math.max(1, video.durationMs) * 100)}%`}><span style={{ width: `${Math.min(100, video.positionMs / Math.max(1, video.durationMs) * 100)}%` }} /></div>
         </div>
-        <footer className="video-actions"><button className="review-button" onClick={() => onOpen(video.id)}><Play size={18} />{video.positionMs > 0 ? `继续 ${formatTime(video.positionMs)}` : "开始复习"}</button>
-          <div className="item-menu"><button className="icon-button" aria-label={`${video.name} 的更多操作`} title="更多操作" aria-expanded={menu === video.id} onClick={() => setMenu(menu === video.id ? null : video.id)}><MoreHorizontal /></button>
+        <footer className="video-actions"><button className="review-button" disabled={busy} onClick={() => onOpen(video.id)}><Play size={18} />{video.positionMs > 0 ? `继续 ${formatTime(video.positionMs)}` : "开始复习"}</button>
+          <div className="item-menu"><button className="icon-button" disabled={busy} aria-label={`${video.name} 的更多操作`} title="更多操作" aria-expanded={menu === video.id} onClick={() => setMenu(menu === video.id ? null : video.id)}><MoreHorizontal /></button>
             {menu === video.id && <><button className="menu-dismiss" aria-label="关闭更多操作" onClick={() => setMenu(null)} /><div className="menu-items">
               <button onClick={() => { setMenu(null); onImport(video.id); }}><FileInput size={20} />导入学习包</button>
               <button onClick={() => openEdit({ kind: "rename", video })}><Pencil size={20} />修改显示名称</button>
@@ -111,7 +121,7 @@ export function LibraryView({ folderId, onFolder, onParent, onOpen, onImport, re
               <button className="danger-text" onClick={() => openEdit({ kind: "remove", video })}><Trash2 size={20} />移除视频</button>
             </div></>}
           </div></footer>
-      </article>)}</section>
+      </DraggableVideo>)}</section>
       {!library.videos.length && <div className="empty-state"><FileVideo size={40} /><h2>还没有视频</h2></div>}
     </>}
     {edit && <Modal title={titles[edit.kind]} onClose={close} busy={busy}>
@@ -122,5 +132,5 @@ export function LibraryView({ folderId, onFolder, onParent, onOpen, onImport, re
       {error && <p className="error" role="alert">{error}</p>}
       <div className="modal-actions"><button disabled={busy} onClick={close}>取消</button><button className={edit.kind.startsWith("remove") ? "danger" : "primary"} disabled={busy || ((edit.kind === "create" || edit.kind.startsWith("rename")) && !name.trim())} onClick={() => void apply()}>{busy ? "正在保存…" : "确认"}</button></div>
     </Modal>}
-  </main>;
+  </main></LibraryDragArea>;
 }
