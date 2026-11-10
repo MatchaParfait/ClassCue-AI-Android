@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronLeft, ChevronRight, Pencil, Trash2, Undo2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FilePenLine, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import type { AnalysisRun, Importance, Marker } from "../types";
 import { filterMarkers, formatTime, markerJumpTime } from "../utils";
 import { MarkerTimeEditor } from "./MarkerTimeEditor";
 import { MarkerImportanceControl } from "./MarkerImportanceControl";
+import { MarkerEditor } from "./MarkerEditor";
 
-export function MarkerList({ markers, runs, currentTimeMs, durationMs, getCurrentTimeMs, onSeek, onChange, viewed, onViewed }: {
+export function MarkerList({ markers, runs, currentTimeMs, durationMs, getCurrentTimeMs, onSeek, onChange, viewed, onViewed, onCreate }: {
   markers: Marker[]; runs: AnalysisRun[]; currentTimeMs: number; durationMs: number; getCurrentTimeMs: () => number;
   onSeek: (timeMs: number) => void; onChange: (marker: Marker, change: Partial<Marker>) => Promise<void>;
   viewed: ReadonlySet<string>; onViewed: (id: string) => void;
+  onCreate?: (kind: "point" | "question", timeMs: number, title: string, note: string) => Promise<Marker>;
 }) {
+  const [kind, setKind] = useState<"point" | "question">("point");
+  const [contentEdit, setContentEdit] = useState<{ marker?: Marker; timeMs: number } | null>(null);
   const [mode, setMode] = useState(runs[0]?.mode ?? markers[0]?.analysis_mode ?? "");
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState<string | null>(null);
@@ -23,8 +27,11 @@ export function MarkerList({ markers, runs, currentTimeMs, durationMs, getCurren
   const scroll = useRef<HTMLDivElement>(null);
   const items = useMemo(() => filterMarkers(markers, mode, filter, viewed), [markers, mode, filter, viewed]);
   const excluded = useMemo(() => markers.filter(marker => marker.excluded && marker.analysis_mode === mode), [markers, mode]);
-  const modes = useMemo(() => [...runs, ...[...new Set(markers.map(marker => marker.analysis_mode))]
+  const allModes = useMemo(() => [...runs, ...[...new Set(markers.map(marker => marker.analysis_mode))]
     .filter(value => !runs.some(run => run.mode === value)).map(value => ({ mode: value, name: value === "strict_exam_intent" ? "旧版考点" : "历史方案", count: 0 }))], [runs, markers]);
+  const modes = useMemo(() => kind === "question"
+    ? [{ mode: "question_extraction", name: "考题", count: 0 }]
+    : allModes.filter(run => run.mode !== "question_extraction"), [allModes, kind]);
   const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => scroll.current, estimateSize: () => 176, overscan: 3, getItemKey: index => items[index].id });
   const index = items.findIndex(marker => marker.id === selected);
   useEffect(() => {
@@ -64,19 +71,30 @@ export function MarkerList({ markers, runs, currentTimeMs, durationMs, getCurren
     finally { statusLock.current = false; setSavingStatus(false); }
   };
   const count = markers.filter(marker => marker.analysis_mode === mode && !marker.excluded).length;
+  const noun = kind === "question" ? "考题" : "考点";
   return <aside className="review-sidebar">
-    <header className="sidebar-heading"><h2>考点</h2><span>{count}</span></header>
-    {modes.length > 0 && <label className="scheme-select"><select aria-label="考点方案" value={mode} onChange={event => { setMode(event.target.value); setSelected(null); }}>{
+    <div className="study-kind-tabs" role="tablist" aria-label="学习条目类型">
+      {([["point", "考点"], ["question", "考题"]] as const).map(([value, label]) => <button key={value} role="tab"
+        aria-selected={kind === value} className={kind === value ? "selected" : ""}
+        onClick={() => { setKind(value); setSelected(null); setEditing(null); setUndo(null); setShowExcluded(false); }}>{label}</button>)}
+      {onCreate && <button className="icon-button" title={`新增${noun}`} aria-label={`新增${noun}`} disabled={durationMs <= 0 || savingStatus}
+        onClick={() => {
+          const timeMs = getCurrentTimeMs();
+          if (Number.isFinite(timeMs)) setContentEdit({ timeMs: Math.max(0, Math.min(durationMs, Math.round(timeMs))) });
+        }}><Plus size={20} /></button>}
+    </div>
+    <header className="sidebar-heading"><h2>{noun}</h2><span>{count}</span></header>
+    {kind === "point" && modes.length > 0 && <label className="scheme-select"><select aria-label="考点方案" value={mode} onChange={event => { setMode(event.target.value); setSelected(null); }}>{
       modes.map(run => <option key={run.mode} value={run.mode}>{run.name} ({markers.filter(marker => marker.analysis_mode === run.mode && !marker.excluded).length})</option>)
     }</select></label>}
     <div className="status-filters" role="tablist" aria-label="本次查看状态">
       {[["all", "全部"], ["unviewed", "未看"], ["viewed", "已看"]].map(([value, label]) => <button key={value} role="tab" aria-selected={filter === value} className={filter === value ? "selected" : ""} onClick={() => setFilter(value)}>{label}</button>)}
     </div>
-    {undo && <div className="undo-line"><span>考点已移除</span><button disabled={savingStatus} onClick={() => {
+    {undo && <div className="undo-line"><span>{noun}已移除</span><button disabled={savingStatus} onClick={() => {
       void changeExcluded(undo, false).then(success => { if (success) setUndo(null); });
     }}><Undo2 size={20} />撤销</button></div>}
     {statusError && <p className="error" role="alert">{statusError}</p>}
-    <div ref={scroll} className="marker-list" aria-label="考点列表">
+    <div ref={scroll} className="marker-list" aria-label={`${noun}列表`}>
       <div className="virtual-content" style={{ height: `${virtualizer.getTotalSize()}px` }}>
         {virtualizer.getVirtualItems().map(row => {
           const marker = items[row.index];
@@ -96,7 +114,9 @@ export function MarkerList({ markers, runs, currentTimeMs, durationMs, getCurren
                 {marker.source_quote && <div className="marker-quote"><blockquote>{marker.source_quote}</blockquote></div>}
               </div>}
               {expanded && <div className="marker-actions">
-                <button className="icon-button" disabled={savingStatus} title="移除考点" aria-label={`移除考点：${marker.title}`} onClick={() => void changeExcluded(marker, true)}><Trash2 size={20} /></button>
+                <button className="icon-button" disabled={savingStatus} title="编辑内容" aria-label={`编辑内容：${marker.title}`}
+                  onClick={() => setContentEdit({ marker, timeMs: markerJumpTime(marker) })}><FilePenLine size={20} /></button>
+                <button className="icon-button" disabled={savingStatus} title={`移除${noun}`} aria-label={`移除${noun}：${marker.title}`} onClick={() => void changeExcluded(marker, true)}><Trash2 size={20} /></button>
               </div>}
               {expanded && editing === marker.id && <MarkerTimeEditor marker={marker} durationMs={durationMs} currentTimeMs={currentTimeMs} getCurrentTimeMs={getCurrentTimeMs}
                 onSave={time => onChange(marker, { user_start_ms: time })} onClose={() => setEditing(null)} />}
@@ -104,11 +124,20 @@ export function MarkerList({ markers, runs, currentTimeMs, durationMs, getCurren
           </div>;
         })}
       </div>
-      {!items.length && <div className="empty-state"><h3>{filter === "all" ? "此方案没有考点" : "没有匹配的考点"}</h3></div>}
+      {!items.length && <div className="empty-state"><h3>{filter === "all" ? kind === "question" ? "还没有考题" : "此方案没有考点" : `没有匹配的${noun}`}</h3></div>}
     </div>
     {excluded.length > 0 && <div className="excluded-section"><button className="excluded-toggle" aria-expanded={showExcluded} onClick={() => setShowExcluded(value => !value)}>已移除 {excluded.length}</button>
       {showExcluded && <div className="excluded-list">{excluded.map(marker => <div key={marker.id}><span>{marker.title}</span><button className="icon-button" disabled={savingStatus} aria-label={`恢复 ${marker.title}`} title="恢复考点" onClick={() => void changeExcluded(marker, false)}><Undo2 size={20} /></button></div>)}</div>}
     </div>}
     <footer className="sidebar-nav"><button disabled={index <= 0 || !items.length} onClick={() => move(-1)}><ChevronLeft />上一个</button><button disabled={!items.length || index >= items.length - 1} onClick={() => move(1)}>下一个<ChevronRight /></button></footer>
+    {contentEdit && <MarkerEditor kind={kind} initialTitle={contentEdit.marker?.title} initialNote={contentEdit.marker?.note}
+      editing={Boolean(contentEdit.marker)} timeMs={contentEdit.timeMs} onClose={() => setContentEdit(null)}
+      onSave={async (title, note) => {
+        if (contentEdit.marker) await onChange(contentEdit.marker, { title, note });
+        else if (onCreate) {
+          const created = await onCreate(kind, contentEdit.timeMs, title, note);
+          setMode(created.analysis_mode); setSelected(created.id); setFilter("all");
+        }
+      }} />}
   </aside>;
 }

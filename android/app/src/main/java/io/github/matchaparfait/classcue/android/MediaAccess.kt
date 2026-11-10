@@ -35,6 +35,7 @@ class MediaAccess(
     }
     private fun releaseUnused(uri: Uri) {
         if (uri.scheme != "content" || dao.videos().any { it.uri == uri.toString() }) return
+        if (LinkJournal(context).use { it.get("settings")?.get("tree_uri")?.asString == uri.toString() }) return
         try { context.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
     }
     fun name(uri: Uri): String {
@@ -175,11 +176,35 @@ class MediaAccess(
         if (video.copied) File(copies, "${video.id}.media").delete()
         releaseUnused(Uri.parse(video.uri))
     }
+    fun adoptTransfer(file: File, id: String, title: String, hash: String, size: Long, expectedDuration: Long, folder: String?): VideoRow {
+        val staging = File(context.filesDir, "link-staging").canonicalFile
+        require(file.canonicalFile.parentFile == staging) { "无效的传输暂存文件" }
+        val destination = File(copies, "$id.media")
+        val source = if (file.exists()) file else destination
+        val (actualHash, actualSize) = hash(Uri.fromFile(source), title)
+        require(actualHash == hash && actualSize == size) { "接收视频校验失败" }
+        val measured = duration(Uri.fromFile(source))
+        DurationMatch.difference(measured, expectedDuration)
+        if (source != destination) {
+            require(!destination.exists()) { "视频副本已存在，未覆盖文件" }
+            require(file.renameTo(destination)) { "无法保存接收视频" }
+        }
+        return VideoRow(id, title, Uri.fromFile(destination).toString(), hash, size, expectedDuration,
+            System.currentTimeMillis(), folder, true, thumbnail = thumbnail(Uri.fromFile(destination), id),
+            mime = mime(Uri.fromFile(destination)))
+    }
     fun cleanTemporary() {
         copies.listFiles { file -> file.name.endsWith(".partial") }?.forEach { it.delete() }
         val active = dao.videos()
+        val link = LinkJournal(context)
+        val pending = try {
+            link.entries("task:").filter { it.second["state"]?.asString !in setOf("completed", "cancelled", "failed", "partial") }
+                .flatMap { (_, task) -> task["offer"]?.asJsonObject?.get("items")?.asJsonArray?.map {
+                    UUID.nameUUIDFromBytes("${task["id"].asString}:${it.asJsonObject["id"].asString}".toByteArray(Charsets.UTF_8)).toString() + ".media"
+                } ?: emptyList() }.toSet()
+        } finally { link.close() }
         copies.listFiles { file -> Regex("^[0-9a-f-]{36}\\.media$").matches(file.name) }?.filter { file ->
-            active.none { it.copied && it.id + ".media" == file.name }
+            file.name !in pending && active.none { it.copied && it.id + ".media" == file.name }
         }?.forEach { it.delete() }
         context.contentResolver.persistedUriPermissions.forEach { releaseUnused(it.uri) }
     }

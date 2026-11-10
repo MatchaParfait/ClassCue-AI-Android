@@ -12,6 +12,7 @@ import com.getcapacitor.BridgeWebViewClient
 class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(ClassCuePlugin::class.java)
+        registerPlugin(ClassCueLinkPlugin::class.java)
         super.onCreate(savedInstanceState)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         bridge.webView.settings.textZoom = (resources.configuration.fontScale * 100).toInt().coerceIn(80, 200)

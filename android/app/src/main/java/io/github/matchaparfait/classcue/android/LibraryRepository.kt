@@ -18,7 +18,7 @@ class LibraryRepository(private val context: Context, private val media: MediaAc
         .put("positionMs", v.positionMs).put("available", media.exists(v))
         .put("thumbnailUrl", if (v.thumbnail) "/__classcue_thumbnail/${v.id}" else JSONObject.NULL)
     private fun folderJson(f: FolderRow) = JSONObject().put("id", f.id).put("name", f.name).put("parentId", f.parentId ?: JSONObject.NULL)
-    private fun markerJson(m: MarkerRow) = JSONObject(m.payload).put("id", m.id).put("excluded", m.excluded)
+    private fun markerJson(m: MarkerRow) = JSONObject(m.payload).put("id", m.id).put("excluded", m.excluded).put("origin", m.origin)
     fun nullable(data: JSONObject, key: String): String? = if (!data.has(key) || data.isNull(key)) null else data.getString(key)
     private fun title(data: JSONObject) = data.getString("name").trim().also { require(it.isNotEmpty() && it.length <= 200) { "名称应为 1 至 200 字" } }
     private fun requireFolder(id: String?) { if (id != null) require(dao.folder(id) != null) { "文件夹不存在" } }
@@ -59,6 +59,7 @@ class LibraryRepository(private val context: Context, private val media: MediaAc
         "removeVideo" -> {
             val v = video(data.getString("id"))
             db.runInTransaction {
+                dao.deleteSyncBases(v.id); dao.deleteSyncReceipts(v.id)
                 dao.deleteReceipt(v.id); dao.deleteSubtitles(v.id); dao.deleteMarkers(v.id); dao.deleteSchemes(v.id); dao.deleteVideo(v.id)
             }
             media.removeFiles(v)
@@ -79,9 +80,43 @@ class LibraryRepository(private val context: Context, private val media: MediaAc
                 JSONObject().put("id", it.segmentId).put("start_ms", it.startMs).put("end_ms", it.endMs).put("text", it.text)
             }))
         }
-        "updateMarker" -> {
+        "createMarker" -> db.runInTransaction<JSONObject> {
+            val v = video(data.getString("videoId"))
+            val kind = data.getString("kind")
+            require(kind in setOf("point", "question")) { "新增条目类型无效" }
+            require(dao.markers(v.id).size < 20000) { "此视频的学习条目已达上限" }
+            val inputTime = data.getLong("timeMs")
+            require(inputTime in 0..v.durationMs && v.durationMs > 0) { "定位时间越界" }
+            val time = inputTime.coerceAtMost(v.durationMs - 1)
+            val name = title(data)
+            val note = data.optString("note", "")
+            require(note.length <= 100000) { "备注过长" }
+            val mode = if (kind == "question") "question_extraction" else "custom_manual_points"
+            if (dao.schemes(v.id).none { it.mode == mode })
+                dao.addSchemes(listOf(SchemeRow(v.id, mode, if (kind == "question") "考题" else "手动考点", 0)))
+            val id = UUID.randomUUID().toString()
+            val payload = JSONObject().put("start_ms", time).put("end_ms", time + 1).put("title", name)
+                .put("note", note).put("source_quote", dao.subtitleAt(v.id, time)?.text ?: "")
+                .put("trigger_phrase", "MANUAL-$kind:$id").put("confidence", 1.0).put("analysis_mode", mode)
+                .put("user_start_ms", JSONObject.NULL).put("importance", "standard")
+            val saved = MarkerRow(id, v.id, payload.toString(), syncId = UUID.randomUUID().toString(), origin = "manual")
+            dao.addMarkers(listOf(saved))
+            dao.updateVideo(v.copy(markerCount = dao.markers(v.id).count { !it.excluded }))
+            markerJson(saved)
+        }
+        "updateMarker" -> db.runInTransaction<JSONObject> {
             val m = dao.marker(data.getString("id")) ?: error("考点不存在")
             val payload = JSONObject(m.payload)
+            if (data.has("title")) {
+                val name = data.getString("title").trim()
+                require(name.isNotEmpty() && name.length <= 2000) { "标题应为 1 至 2000 字" }
+                payload.put("title", name)
+            }
+            if (data.has("note")) {
+                val note = data.getString("note")
+                require(note.length <= 100000) { "备注过长" }
+                payload.put("note", note)
+            }
             if (data.has("importance")) {
                 val level = data.getString("importance")
                 require(level in setOf("standard", "important", "critical")) { "重要程度无效" }
@@ -95,11 +130,14 @@ class LibraryRepository(private val context: Context, private val media: MediaAc
                 }
             }
             val saved = m.copy(payload = payload.toString(), excluded = if (data.has("excluded")) data.getBoolean("excluded") else m.excluded)
-            dao.updateMarker(saved); markerJson(saved)
+            dao.updateMarker(saved)
+            val v = video(m.videoId)
+            dao.updateVideo(v.copy(markerCount = dao.markers(v.id).count { !it.excluded }))
+            markerJson(saved)
         }
         "saveProgress" -> {
             val v = video(data.getString("videoId"))
-            dao.updateVideo(v.copy(positionMs = data.getLong("positionMs").coerceIn(0, v.durationMs))); JSONObject()
+            dao.savePosition(v.id, data.getLong("positionMs")); JSONObject()
         }
         "getPreferences" -> preferences.get()
         "savePreferences" -> { preferences.save(data); preferences.get() }

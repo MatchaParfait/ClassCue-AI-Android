@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { App as CapacitorApp } from "@capacitor/app";
-import { ArrowLeft, Check, FileInput, ListVideo, LoaderCircle, MoreVertical, PanelRightClose, PanelRightOpen, Plus, Search, Settings2, X } from "lucide-react";
+import { ArrowLeft, Cable, Check, FileInput, ListVideo, LoaderCircle, MoreVertical, PanelRightClose, PanelRightOpen, Plus, Search, Settings2, X } from "lucide-react";
 import { isAndroid, isPreview, libraryRepository, mediaAccess, onOperation, progressRepository, studyImport } from "./native";
 import type { Operation, Preferences, SearchHit, SharePreview } from "./types";
 import { errorMessage, formatTime } from "./utils";
 import { LibraryView } from "./components/LibraryView";
 import { Modal } from "./components/Modal";
 import { ReviewView } from "./components/ReviewView";
+import { TransferView, type TransferSelection } from "./components/TransferView";
 
 type Overlay = "preferences" | "search" | "welcome" | "reviewTools" | null;
 const operationLabels: Record<string, string> = { hash: "正在校验视频", copy: "正在复制视频", import: "正在导入学习资料", preview: "正在预览学习包", idle: "正在完成" };
 export default function App() {
   const [folderId, setFolderId] = useState<string | null>(null);
+  const [link, setLink] = useState<TransferSelection | null>(null);
+  const closeLink = useCallback(() => { setLink(null); setRefreshKey(value => value + 1); }, []);
   const parent = useRef<string | null>(null);
   const [review, setReview] = useState<{ id: string; timeMs?: number; token: number } | null>(() => {
     try {
@@ -54,8 +57,8 @@ export default function App() {
     if (review) try { localStorage.removeItem(`classcue-viewed:${review.id}`); } catch { /* UI-only state. */ }
     setReview(null); refresh();
   };
-  const routeRef = useRef({ review, folderId, overlay, plan, busy, committing });
-  routeRef.current = { review, folderId, overlay, plan, busy, committing };
+  const routeRef = useRef({ review, folderId, overlay, plan, busy, committing, link });
+  routeRef.current = { review, folderId, overlay, plan, busy, committing, link };
   useEffect(() => {
     try {
       if (review) localStorage.setItem("classcue-review-session", review.id);
@@ -81,6 +84,7 @@ export default function App() {
       if (state.busy) return;
       const handled = !window.dispatchEvent(new CustomEvent("classcue-back", { cancelable: true }));
       if (handled) return;
+      if (state.link) { setLink(null); refresh(); return; }
       if (state.review) {
         window.dispatchEvent(new Event("classcue-save-progress"));
         try { localStorage.removeItem(`classcue-viewed:${state.review.id}`); } catch { /* UI-only state. */ }
@@ -152,23 +156,24 @@ export default function App() {
       action: () => setReviewPanelOpen(value => !value) },
     { label: "设置", Icon: Settings2, action: () => setOverlay("preferences" as Overlay) },
   ];
-  return <div className={`app-shell${review ? " reviewing" : ""}`}>
+  return <div className={`app-shell${review && !link ? " reviewing" : ""}`}>
     <header className="app-header">
-      {review && <button className="icon-button" title="返回视频库" aria-label="返回视频库" onClick={leaveReview}><ArrowLeft /></button>}
-      <a className="brand" href="#" onClick={event => { event.preventDefault(); if (review) leaveReview(); else setFolderId(null); }}><img src="/brand/app-icon.png" alt="" /><strong>ClassCue</strong><span>课堂复习</span></a>
-      {review ? <>
+      {(review || link) && <button className="icon-button" title="返回视频库" aria-label="返回视频库" onClick={link ? closeLink : leaveReview}><ArrowLeft /></button>}
+      <a className="brand" href="#" onClick={event => { event.preventDefault(); if (link) closeLink(); else if (review) leaveReview(); else setFolderId(null); }}><img src="/brand/app-icon.png" alt="" /><strong>ClassCue</strong><span>课堂复习</span></a>
+      {link ? <h1 className="review-header-title">设备传输</h1> : review ? <>
         <h1 className="review-header-title" title={reviewName}>{reviewName || "复习"}</h1>
         <nav className="review-toolbar-actions" aria-label="复习工具">{reviewTools.map(({ label, Icon, action, active }) =>
           <button key={label} className={`icon-button${active ? " selected" : ""}`} title={label} aria-label={label} disabled={busy} onClick={action}><Icon /></button>)}</nav>
         <button className="icon-button review-menu-button" title="更多操作" aria-label="更多操作" disabled={busy} onClick={() => setOverlay("reviewTools")}><MoreVertical /></button>
       </> : <div className="header-actions"><button className="icon-button" title="搜索" aria-label="搜索视频、字幕和考点" disabled={busy} onClick={() => setOverlay("search")}><Search /></button>
+        <button className="icon-button" title="连接电脑" aria-label="连接电脑" disabled={busy} onClick={() => setLink({ folder_id: folderId })}><Cable /></button>
         <button title="导入学习包" aria-label="导入学习包" disabled={busy} onClick={() => importShare()}><FileInput /><span>学习包</span></button>
         <button className="primary" title="添加视频" aria-label="添加视频" disabled={busy} onClick={() => void perform(() => mediaAccess.pick(preferences.copyVideos, folderId))}><Plus /><span>添加视频</span></button>
         <button className="icon-button" title="设置" aria-label="设置" onClick={() => setOverlay("preferences")}><Settings2 /></button></div>}
     </header>
     {isPreview && <div className="preview-banner">浏览器预览 · 全部资料为合成示例，不读取真实文件，不验证视频播放</div>}
     {error && <div className="error-line" role="alert"><span>{error}</span><button className="icon-button" title="关闭错误" aria-label="关闭错误" onClick={() => setError("")}><X /></button></div>}
-    {review ? <ReviewView key={review.id} videoId={review.id} navigationTimeMs={review.timeMs} navigationToken={review.token} subtitleSize={preferences.subtitleSize}
+    {link ? <TransferView selection={link} onClose={closeLink} /> : review ? <ReviewView key={review.id} videoId={review.id} navigationTimeMs={review.timeMs} navigationToken={review.token} subtitleSize={preferences.subtitleSize}
       panelOpen={reviewPanelOpen} transcriptOpen={reviewTranscriptOpen} onName={setReviewName}
       onSubtitleSize={value => void updatePreferences({ subtitleSize: value })}
       onReassociate={async () => {
@@ -176,7 +181,7 @@ export default function App() {
         await perform(async () => { const result = await mediaAccess.reassociate(review.id); linked = !result.cancelled; });
         return linked;
       }} onError={setError} />
-      : <LibraryView folderId={folderId} onFolder={setFolderId} onParent={setParent} onOpen={openVideo} onImport={importShare} refreshKey={refreshKey} />}
+      : <LibraryView folderId={folderId} onFolder={setFolderId} onParent={setParent} onOpen={openVideo} onImport={importShare} onSend={setLink} refreshKey={refreshKey} />}
     {overlay === "reviewTools" && <Modal title="复习工具" onClose={closeOverlay}>
       <div className="review-tools-menu">{reviewTools.map(({ label, Icon, action }) => <button key={label} onClick={() => { setOverlay(null); action(); }}><Icon />{label}</button>)}</div>
     </Modal>}

@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Study } from "../types";
 
 const native = vi.hoisted(() => ({
-  get: vi.fn(), subtitles: vi.fn(), updateMarker: vi.fn(), save: vi.fn(), addListener: vi.fn(),
+  get: vi.fn(), subtitles: vi.fn(), updateMarker: vi.fn(), createMarker: vi.fn(), save: vi.fn(), addListener: vi.fn(),
   state: null as null | ((value: { isActive: boolean }) => void),
 }));
 vi.mock("../native", () => ({
   isAndroid: true, isPreview: false,
   mediaAccess: { url: (id: string) => `/__classcue_media/${id}` },
   progressRepository: { save: native.save },
-  studyRepository: { get: native.get, subtitles: native.subtitles, updateMarker: native.updateMarker },
+  studyRepository: { get: native.get, subtitles: native.subtitles, updateMarker: native.updateMarker, createMarker: native.createMarker },
 }));
 vi.mock("@capacitor/app", () => ({ App: { addListener: native.addListener } }));
 vi.mock("@tanstack/react-virtual", () => ({
@@ -170,5 +170,62 @@ describe("offline review composition", () => {
     await render();
     expect(native.subtitles).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain("字幕读取不完整");
+  });
+  it("adds a manual question at the player position and keeps the same player", async () => {
+    await render();
+    const video = ready(9.25);
+    native.createMarker.mockResolvedValue({ ...study.markers[0], id: "manual-question", title: "合成手动题目",
+      analysis_mode: "question_extraction", origin: "manual", start_ms: 9250, end_ms: 9251 });
+    await act(async () => { [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(item => item.textContent === "考题")!.click(); });
+    expect(container.textContent).toContain("还没有考题");
+    await act(async () => { button("新增考题").click(); });
+    const input = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="考题标题"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "合成手动题目");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(native.createMarker).toHaveBeenCalledWith("synthetic", "question", 9250, "合成手动题目", "");
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector(".marker-main")?.textContent).toBe("合成手动题目");
+    expect(container.querySelector("video")).toBe(video);
+    expect(native.get).toHaveBeenCalledTimes(1);
+    await act(async () => { button("移除考题：合成手动题目").click(); });
+    expect(native.updateMarker).toHaveBeenLastCalledWith("manual-question", { excluded: true });
+    await act(async () => { [...container.querySelectorAll("button")].find(item => item.textContent === "撤销")!.click(); });
+    expect(native.updateMarker).toHaveBeenLastCalledWith("manual-question", { excluded: false });
+  });
+  it("keeps content edits open on storage failure and changes imported content only after saving", async () => {
+    await render();
+    act(() => container.querySelector<HTMLButtonElement>(".marker-main")!.click());
+    await act(async () => { button("编辑内容：合成考点").click(); });
+    const input = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="考点标题"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "人工修正标题");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    native.updateMarker.mockRejectedValueOnce(new Error("合成写入失败"));
+    await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain("合成写入失败");
+    expect(container.querySelector(".marker-main")?.textContent).toBe("合成考点");
+    await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(native.updateMarker).toHaveBeenLastCalledWith("marker-a", { title: "人工修正标题", note: "" });
+    expect(container.querySelector(".marker-main")?.textContent).toBe("人工修正标题");
+  });
+  it("clamps added records to the study timeline when media duration has an allowed tail", async () => {
+    await render();
+    const video = ready(30.025);
+    Object.defineProperty(video, "duration", { configurable: true, value: 30.05 });
+    act(() => video.dispatchEvent(new Event("loadedmetadata")));
+    video.currentTime = 30.025;
+    native.createMarker.mockResolvedValue({ ...study.markers[0], id: "tail-point", title: "尾段考点" });
+    await act(async () => { button("新增考点").click(); });
+    const input = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="考点标题"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "尾段考点");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(native.createMarker).toHaveBeenCalledWith("synthetic", "point", 30000, "尾段考点", "");
   });
 });

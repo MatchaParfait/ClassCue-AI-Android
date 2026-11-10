@@ -42,7 +42,22 @@ export async function previewExecute(action: string, args: Record<string, unknow
       if (!marker) throw new Error("考点不存在");
       if (typeof args.importance === "string") marker.importance = args.importance as Marker["importance"];
       if (typeof args.excluded === "boolean") marker.excluded = args.excluded;
+      if (typeof args.title === "string") marker.title = args.title;
+      if (typeof args.note === "string") marker.note = args.note;
       if (Object.hasOwn(args, "userStartMs")) marker.user_start_ms = args.userStartMs as number | null;
+      return { ...marker };
+    }
+    case "createMarker": {
+      const video = find(args.videoId);
+      if (video.id !== "preview-1") throw new Error("此合成预览仅支持示例课程编辑");
+      const question = args.kind === "question";
+      const mode = question ? "question_extraction" : "custom_manual_points";
+      const time = Math.max(0, Math.min(video.durationMs - 1, Number(args.timeMs)));
+      const marker: Marker = { id: id(), start_ms: time, end_ms: time + 1, title: String(args.name), note: String(args.note),
+        source_quote: "", trigger_phrase: "MANUAL-preview", confidence: 1, analysis_mode: mode, user_start_ms: null,
+        importance: "standard", excluded: false, origin: "manual" };
+      markers.push(marker);
+      if (!runs.some(run => run.mode === mode)) runs.push({ mode, name: question ? "考题" : "手动考点", count: 0 });
       return { ...marker };
     }
     case "saveProgress": find(args.videoId).positionMs = Number(args.positionMs); return {};

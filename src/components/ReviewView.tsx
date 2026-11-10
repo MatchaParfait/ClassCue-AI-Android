@@ -108,6 +108,8 @@ export function ReviewView({ videoId, navigationTimeMs, navigationToken, subtitl
     const nativeChange: Record<string, unknown> = {};
     if (change.importance !== undefined) nativeChange.importance = change.importance;
     if (change.excluded !== undefined) nativeChange.excluded = change.excluded;
+    if (change.title !== undefined) nativeChange.title = change.title;
+    if (change.note !== undefined) nativeChange.note = change.note;
     if (Object.hasOwn(change, "user_start_ms")) nativeChange.userStartMs = change.user_start_ms;
     await studyRepository.updateMarker(marker.id, nativeChange);
     setStudy(current => current ? { ...current, markers: current.markers.map(item => item.id === marker.id ? { ...item, ...change } : item) } : current);
@@ -137,9 +139,19 @@ export function ReviewView({ videoId, navigationTimeMs, navigationToken, subtitl
       {error && <div className="local-error" role="alert"><span>{error}</span><button onClick={() => setReload(value => value + 1)}><RefreshCw size={20} />重试</button></div>}
     </section>
     <section className={`review-data${transcriptOpen ? " transcript-data" : ""}`} aria-label={transcriptOpen ? "字幕全文" : "考点侧栏"}>
-      {transcriptOpen ? <SubtitleList subtitles={subtitles} currentTimeMs={currentTimeMs} loading={loadingSubtitles} onSeek={seek} visible={panelOpen} /> : <div className="marker-data"><MarkerList markers={study.markers} runs={study.runs} currentTimeMs={currentTimeMs} durationMs={durationMs || study.video.durationMs}
+      {transcriptOpen ? <SubtitleList subtitles={subtitles} currentTimeMs={currentTimeMs} loading={loadingSubtitles} onSeek={seek} visible={panelOpen} /> : <div className="marker-data"><MarkerList markers={study.markers} runs={study.runs} currentTimeMs={currentTimeMs} durationMs={study.video.durationMs}
         getCurrentTimeMs={() => video.current?.currentTime === undefined ? currentTimeMs : video.current.currentTime * 1000}
-        onSeek={seek} onChange={updateMarker} viewed={viewed} onViewed={markViewed} /></div>}
+        onSeek={seek} onChange={updateMarker} viewed={viewed} onViewed={markViewed}
+        onCreate={async (kind, timeMs, title, note) => {
+          const created = await studyRepository.createMarker(videoId, kind, timeMs, title, note);
+          setStudy(current => {
+            if (!current) return current;
+            const exists = current.runs.some(run => run.mode === created.analysis_mode);
+            return { ...current, markers: [...current.markers, created],
+              runs: exists ? current.runs : [...current.runs, { mode: created.analysis_mode, name: kind === "question" ? "考题" : "手动考点", count: 1 }] };
+          });
+          return created;
+        }} /></div>}
     </section>
   </main>;
 }

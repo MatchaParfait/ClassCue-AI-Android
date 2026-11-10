@@ -30,6 +30,7 @@ export interface Marker {
   user_start_ms: number | null;
   importance: Importance;
   excluded: boolean;
+  origin?: "analysis" | "manual";
 }
 export interface AnalysisRun { mode: string; name: string; count: number }
 export interface Study { video: Video; markers: Marker[]; runs: AnalysisRun[] }

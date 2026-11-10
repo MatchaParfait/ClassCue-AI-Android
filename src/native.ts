@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { PluginListenerHandle } from "@capacitor/core";
-import type { Library, Study, Subtitle, SharePreview, Operation, Preferences, SearchHit } from "./types";
+import type { Library, Marker, Study, Subtitle, SharePreview, Operation, Preferences, SearchHit } from "./types";
 
 interface NativePlugin {
   execute(options: { action: string; [key: string]: unknown }): Promise<any>;
@@ -35,6 +35,8 @@ export const studyRepository = {
   get: (videoId: string) => execute("getStudy", { videoId }) as Promise<Study>,
   subtitles: (videoId: string, offset = 0, limit = 500) => execute("getSubtitles", { videoId, offset, limit }) as Promise<{ subtitles: Subtitle[]; total: number }>,
   updateMarker: (id: string, change: Record<string, unknown>) => execute("updateMarker", { id, ...change }),
+  createMarker: (videoId: string, kind: "point" | "question", timeMs: number, name: string, note: string) =>
+    execute("createMarker", { videoId, kind, timeMs, name, note }) as Promise<Marker>,
 };
 export const progressRepository = {
   save: (videoId: string, positionMs: number) => execute("saveProgress", { videoId, positionMs }),

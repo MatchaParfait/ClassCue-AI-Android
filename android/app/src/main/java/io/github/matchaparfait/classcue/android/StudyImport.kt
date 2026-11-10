@@ -84,7 +84,8 @@ class StudyImport(private val context: Context, private val media: MediaAccess) 
             val diagnostics = JSONObject().put("measuredDurationMs", measured).put("packageDurationMs", expected)
                 .put("differenceMs", difference).put("toleranceMs", DurationMatch.TOLERANCE_MS).toString()
             dao.addReceipt(ReceiptRow(v.id, p.hash, diagnostics))
-            dao.updateVideo(v.copy(durationMs = expected, subtitleCount = subtitles.size, markerCount = markers.size))
+            dao.updateVideo(v.copy(durationMs = expected, subtitleCount = subtitles.size, markerCount = markers.size,
+                transcriptionModel = p.root["transcription_model"].asString))
         }
         previews.remove(token)
         return JSONObject().put("videoId", v.id)
