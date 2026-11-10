@@ -2,7 +2,7 @@
 
 ClassCue AI 的安卓平板版本，面向 Android 14 及以上设备。它把 Windows 端导出的学习资料带到平板上，用视频、字幕和考点组成一个可以直接回看的离线复习空间。
 
-[Windows 主项目](https://github.com/MatchaParfait/ClassCue-AI) · [学习包协议](docs/study-share-v1.md) · [迁移计划](docs/android-migration-plan.md) · [MIT License](LICENSE)
+[下载 Android APK](https://github.com/MatchaParfait/ClassCue-AI-Android/releases/latest) · [Windows 主项目](https://github.com/MatchaParfait/ClassCue-AI) · [更新记录](CHANGELOG.md) · [学习包协议](docs/study-share-v1.md) · [MIT License](LICENSE)
 
 <p align="center">
   <img src="public/brand/app-icon.png" width="128" alt="ClassCue-AI-Android 应用图标">
@@ -99,7 +99,19 @@ flowchart LR
 
 ### 使用现成 APK
 
-从 GitHub Releases 下载 APK，在平板上允许安装用户自行下载的应用，然后打开安装包。首版面向自用分发，暂不提供应用商店流程或自动更新。
+从 [GitHub Releases](https://github.com/MatchaParfait/ClassCue-AI-Android/releases/latest)
+下载 APK，传到平板后打开；也可以直接在平板下载。首次按系统提示允许该来源安装。
+目前通过手动覆盖安装更新，暂不提供应用商店流程或自动更新。
+
+- 首次安装选 `ClassCue-AI-Android-0.2.0.apk`，使用固定正式签名。
+- 已安装名称带“调试”的旧版时，选 `ClassCue-AI-Android-0.2.0-debug-upgrade.apk`。
+  调试版与正式版属于两个独立应用，安装正式版不会自动迁入调试版资料。
+- 更新时保持同一包名和签名，直接覆盖安装，不要先卸载；数据库迁移保留已有资料。
+  调试升级包仅兼容相同调试签名，签名不一致时停止更新，不通过卸载绕过。
+- 发布页提供 `SHA256SUMS.txt`，用于核对下载是否完整。
+
+本版新增功能及双端使用限制见[更新记录](CHANGELOG.md)；
+发布维护和签名约定见[发布说明](docs/releases.md)。
 
 ### 本地构建
 
@@ -128,6 +140,22 @@ Windows PowerShell 可使用：
 
 两端通过版本化 `.studyshare` 文件及有线传输协议交换视频和学习资料，不复制运行中的数据库。
 安卓端的实现会独立适配存储、播放器、生命周期和触摸布局，后续两端分别演进。
+
+两个仓库使用各自的版本号和发布包。产品关联通过主项目入口、下载链接、
+版本化协议和配套要求维护；Windows 负责视频处理，Android 负责离线学习及本地编辑。
+
+| 使用方式 | Android 0.2.0 | Windows 要求 |
+| --- | --- | --- |
+| 离线播放、查看字幕与考点 | 支持 | 不需要运行电脑 |
+| 导入 `.studyshare v1` | 支持 | 能导出 v1 学习包的版本 |
+| USB 课程交换 | 支持 | 含“连接平板”入口及有线传输 v1 的版本 |
+| 考点与考题修改同步 | 支持 | 含“关联并同步所选”入口及 `study-sync-v1` 的版本 |
+
+截至本版发布，Windows 公开仓库及已发布版本仍为 `v0.2.2`，不包含上述 USB 功能；
+配套桌面实现已完成本地开发与合成课程实机验收，尚待独立发布。
+使用旧电脑版时仍可通过 `.studyshare v1` 导入资料；电脑提取的考题需新同步协议，
+不会随旧学习包传入。桌面版下载见
+[Windows Releases](https://github.com/MatchaParfait/ClassCue-AI/releases)。
 
 ## 隐私与公开仓库边界
 
