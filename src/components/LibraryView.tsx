@@ -105,7 +105,7 @@ export function LibraryView({ folderId, onFolder, onParent, onOpen, onImport, on
     {loading ? <div className="empty-state" role="status">正在读取视频库…</div> : <>
       {library.folders.length > 0 && <section className="folder-list" aria-label="分组">{library.folders.map(folder => <FolderDropTarget folderId={folder.id} name={folder.name} disabled={busy} key={folder.id}>
         <button className="folder-open" disabled={busy} onClick={() => onFolder(folder.id)}><FolderIcon /><strong>{folder.name}</strong><ChevronRight /></button>
-        <button className="icon-button" disabled={busy} aria-label={`发送分组 ${folder.name} 到电脑`} title="发送到电脑" onClick={() => onSend({ folder_id: folder.id, title: folder.name })}><Send size={20} /></button>
+        <button className="icon-button" disabled={busy} aria-label={`发送分组 ${folder.name} 到电脑`} title="发送到电脑（开发中）" aria-haspopup="dialog" onClick={() => onSend({ folder_id: folder.id, title: folder.name })}><Send size={20} /></button>
         <button className="icon-button" disabled={busy} aria-label={`重命名分组 ${folder.name}`} title="重命名分组" onClick={() => openEdit({ kind: "renameFolder", folder })}><Pencil size={20} /></button>
         <button className="icon-button" disabled={busy} aria-label={`移除分组 ${folder.name}`} title="移除分组" onClick={() => openEdit({ kind: "removeFolder", folder })}><Trash2 size={20} /></button>
       </FolderDropTarget>)}</section>}
@@ -119,7 +119,10 @@ export function LibraryView({ folderId, onFolder, onParent, onOpen, onImport, on
           <div className="item-menu"><button className="icon-button" disabled={busy} aria-label={`${video.name} 的更多操作`} title="更多操作" aria-expanded={menu === video.id} onClick={() => setMenu(menu === video.id ? null : video.id)}><MoreHorizontal /></button>
             {menu === video.id && <><button className="menu-dismiss" aria-label="关闭更多操作" onClick={() => setMenu(null)} /><div className="menu-items">
               <button onClick={() => { setMenu(null); onImport(video.id); }}><FileInput size={20} />导入学习包</button>
-              <button onClick={() => { setMenu(null); onSend({ video_id: video.id, title: video.name }); }}><Send size={20} />发送到电脑</button>
+              <button title="发送到电脑（开发中）" aria-haspopup="dialog" onClick={event => {
+                event.currentTarget.closest(".item-menu")?.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
+                setMenu(null); onSend({ video_id: video.id, title: video.name });
+              }}><Send size={20} />发送到电脑</button>
               <button onClick={() => openEdit({ kind: "rename", video })}><Pencil size={20} />修改显示名称</button>
               <button onClick={() => openEdit({ kind: "move", video })}><FolderInput size={20} />移到分组</button>
               <button className="danger-text" onClick={() => openEdit({ kind: "remove", video })}><Trash2 size={20} />移除视频</button>
