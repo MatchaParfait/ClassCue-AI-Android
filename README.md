@@ -1,8 +1,10 @@
 # ClassCue-AI-Android
 
-ClassCue AI 的安卓平板版本，面向 Android 14 及以上设备。它把 Windows 端导出的学习资料带到平板上，用视频、字幕和考点组成一个可以直接回看的离线复习空间。
+> **安卓版仍在开发，暂不建议普通用户安装。** 电脑和平板之间的 USB 传课、考点和题目修改同步还不能稳定配合使用。日常复习请使用 [Windows 版](https://github.com/MatchaParfait/ClassCue-AI)。
 
-[下载 Android APK](https://github.com/MatchaParfait/ClassCue-AI-Android/releases/latest) · [Windows 主项目](https://github.com/MatchaParfait/ClassCue-AI) · [更新记录](CHANGELOG.md) · [学习包协议](docs/study-share-v1.md) · [MIT License](LICENSE)
+这是面向 Android 14 及以上平板的开发项目，现有原型可以离线播放视频、导入已有的 `.studyshare v1` 学习包并回看考点。如果你想帮忙验证机型，欢迎在 [Issues](https://github.com/MatchaParfait/ClassCue-AI-Android/issues) 反馈平板型号、系统版本和复现步骤，也欢迎提交 PR 一起完善跨端连接。
+
+[更新记录](CHANGELOG.md) · [学习包协议](docs/study-share-v1.md) · [MIT License](LICENSE)
 
 <p align="center">
   <img src="public/brand/app-icon.png" width="128" alt="ClassCue-AI-Android 应用图标">
@@ -41,7 +43,9 @@ ClassCue AI 的安卓平板版本，面向 Android 14 及以上设备。它把 W
   <img src="docs/screenshots/review.png" width="900" alt="安卓考点复习：视频、浮动字幕和考点列表同屏">
 </p>
 
-## 能做什么
+<a name="能做什么"></a>
+
+## 原型中已有的离线功能
 
 - **离线视频库**：通过系统文件选择器登记视频，支持分组、排序、搜索和重新关联；长按视频封面可拖入分组，拖到上方路径可移回上级或根目录。
 - **兼容 Windows 学习包**：无需为安卓重新导出，直接导入现有 `.studyshare v1` 文件。
@@ -49,9 +53,7 @@ ClassCue AI 的安卓平板版本，面向 Android 14 及以上设备。它把 W
 - **保留个人复习状态**：播放位置、已看状态、重要程度和定位调整保存在安卓本地。
 - **适配平板窗口**：优先支持横屏双栏，也覆盖竖屏、分屏、旋转和字体放大。
 - **触摸友好**：关键控件保持至少 48dp 触摸区域，颜色标记缩小后仍保留可操作的点击范围。
-- **USB 双向传输**：与 Windows App 配对后，直接传送课程视频、字幕、考点与分组，支持暂停、续传、冲突预览和覆盖前恢复。
-- **离线学习修改同步**：考点和考题支持新增、编辑、移除和恢复。电脑首次关联后，
-  再次连接可合并两端修改；同字段冲突需明确选择。见[同步协议与验收](docs/study-sync-v1.md)。
+- **本地编辑**：可在安卓端新增、编辑、移除或恢复考点和考题；这些操作不需要连接电脑。
 
 ## 当前范围
 
@@ -64,21 +66,9 @@ ClassCue AI 的安卓平板版本，面向 Android 14 及以上设备。它把 W
 
 ## 连接电脑
 
-1. 用数据线连接 Windows，将安卓 USB 用途设为“文件传输”。
-2. 在安卓视频库右上角点击连接图标，首次授权内部存储 `Documents/ClassCue-Link` 文件夹。
-3. 在 Windows App 打开“连接平板”，发起配对，核对两端六位数字并分别确认。
-4. 在电脑选择视频或课程分组，点击“发送到平板”；平板预览后点击“接收”。
-   反向发送可从平板分组的发送图标或视频菜单进入，再在电脑确认接收。
+USB 传课、平板回传和两端学习修改同步仍在开发，请勿依赖它们传送日常课程。既有验证只覆盖特定设备与版本，不能据此判断你的平板能否与当前 Windows 版配合。
 
-传输期间保持平板“连接电脑”页面在前台。切后台会暂停，回到该页后继续；
-数据线断开或应用重启后可根据已校验分块续传。已有资料有差异时默认跳过，
-只有明确选择覆盖才替换，并提供七天内的资料恢复。播放进度仍由各设备分别保存。
-
-正式文件通道使用系统 MTP 与安卓目录授权，不依赖 ADB、开发者选项、
-电脑配对服务或局域网。ADB 仅用于开发安装和诊断。两端需要安装含此功能的版本。
-目前已在 OPPO Pad 3 上验证，小米及其他系统仍需单独验收。
-实现约定与测试范围见 [有线传输协议](docs/device-transfer-v1.md)、
-[传输测试记录](docs/device-transfer-testing.md)。
+参与联调可查阅[有线传输协议](docs/device-transfer-v1.md)、[传输测试记录](docs/device-transfer-testing.md)和[学习修改同步协议](docs/study-sync-v1.md)，用测试课程复现问题。
 
 ## 数据流
 
@@ -97,11 +87,11 @@ flowchart LR
 
 ## 安装与开发
 
-### 使用现成 APK
+<a name="使用现成-apk"></a>
 
-从 [GitHub Releases](https://github.com/MatchaParfait/ClassCue-AI-Android/releases/latest)
-下载 APK，传到平板后打开；也可以直接在平板下载。首次按系统提示允许该来源安装。
-目前通过手动覆盖安装更新，暂不提供应用商店流程或自动更新。
+### 开发测试：获取已有 APK
+
+如果你参与兼容性测试，可以从 [GitHub Releases](https://github.com/MatchaParfait/ClassCue-AI-Android/releases/latest) 获取已有 APK。保留安装包是为了复现问题，并不表示跨端功能已经稳定。以下说明供测试者安装或更新，不提供应用商店流程或自动更新。
 
 - 首次安装选 `ClassCue-AI-Android-0.2.0.apk`，使用固定正式签名。
 - 已安装名称带“调试”的旧版时，选 `ClassCue-AI-Android-0.2.0-debug-upgrade.apk`。
@@ -138,24 +128,16 @@ Windows PowerShell 可使用：
 
 这是独立的安卓仓库，拥有自己的源码、依赖、构建和 Git 历史。Windows 项目只作为产品行为和公开学习包协议的参考来源；安卓构建、测试和运行不需要 Windows 仓库存在，也不会读取 Windows 的数据库、配置或运行目录。
 
-两端通过版本化 `.studyshare` 文件及有线传输协议交换视频和学习资料，不复制运行中的数据库。
+手动导入使用版本化的 `.studyshare` 文件，不复制运行中的数据库；有线传输仍在两端联调。
 安卓端的实现会独立适配存储、播放器、生命周期和触摸布局，后续两端分别演进。
 
-两个仓库使用各自的版本号和发布包。产品关联通过主项目入口、下载链接、
-版本化协议和配套要求维护；Windows 负责视频处理，Android 负责离线学习及本地编辑。
+两个仓库使用各自的版本号和发布包。Windows 负责视频处理，安卓原型提供离线学习及本地编辑。
 
-| 使用方式 | Android 0.2.0 | Windows 要求 |
-| --- | --- | --- |
-| 离线播放、查看字幕与考点 | 支持 | 不需要运行电脑 |
-| 导入 `.studyshare v1` | 支持 | 能导出 v1 学习包的版本 |
-| USB 课程交换 | 支持 | 含“连接平板”入口及有线传输 v1 的版本 |
-| 考点与考题修改同步 | 支持 | 含“关联并同步所选”入口及 `study-sync-v1` 的版本 |
-
-截至本版发布，Windows 公开仓库及已发布版本仍为 `v0.2.2`，不包含上述 USB 功能；
-配套桌面实现已完成本地开发与合成课程实机验收，尚待独立发布。
-使用旧电脑版时仍可通过 `.studyshare v1` 导入资料；电脑提取的考题需新同步协议，
-不会随旧学习包传入。桌面版下载见
-[Windows Releases](https://github.com/MatchaParfait/ClassCue-AI/releases)。
+| 使用方式 | 当前范围 |
+| --- | --- |
+| 离线播放、查看字幕与考点 | 安卓原型已有；不需要运行电脑。 |
+| 手动导入 `.studyshare v1` | 使用电脑导出的 v1 学习包和与之匹配的原视频，无需连接电脑；此格式不包含电脑提取的考题。 |
+| USB 传课、考点与考题修改同步 | 跨端功能仍在开发，不作日常使用推荐。 |
 
 ## 隐私与公开仓库边界
 
@@ -164,11 +146,11 @@ Windows PowerShell 可使用：
 - 应用首版不发送视频、字幕或考点到网络服务。
 - 请只处理自己有权使用的课程内容，并在公开反馈中移除私人字幕、视频和凭据。
 
-## 项目状态
+<a name="项目状态"></a>
 
-当前版本面向 OPPO Pad 3，包含离线视频库、学习包导入、考点跳转、标记编辑、
-播放进度保存和 USB 课程传输。前端测试、原生单元测试及真机仪器测试可在本仓库独立运行；
-跨设备传输需要兼容的 Windows App。其他厂商设备尚未完成真机验证。
+## 设备验证范围
+
+既有[真机测试记录](docs/device-transfer-testing.md)覆盖 OPPO Pad 3，不能代表其他厂商、系统版本或当前双端组合均可用。
 
 ## 许可证
 
